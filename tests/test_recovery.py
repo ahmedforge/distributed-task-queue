@@ -149,7 +149,9 @@ async def test_duplicate_attempt_skips_render(monkeypatch, status, retries, atte
     render = AsyncMock(return_value=1)
     monkeypatch.setattr("app.tasks.render_pdf", render)
     async with async_session_maker() as session:
-        job = Job(filename="test.pdf", status=status, retry_count=retries, input_bytes=1)
+        job = Job(
+            filename="test.pdf", status=status, retry_count=retries, input_bytes=1
+        )
         session.add(job)
         await session.commit()
         job_id = job.id

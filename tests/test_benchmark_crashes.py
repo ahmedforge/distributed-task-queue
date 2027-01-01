@@ -14,9 +14,7 @@ class CrashSequenceTests(IsolatedAsyncioTestCase):
         bench.verify_archives = AsyncMock()
 
         def active(retry):
-            return {
-                i: {"status": "PROCESSING", "retry_count": retry} for i in records
-            }
+            return {i: {"status": "PROCESSING", "retry_count": retry} for i in records}
 
         states = [active(0), active(0)]
         if count == 2:

@@ -444,9 +444,7 @@ asyncio.run(main())"""
             if exit_code != 137:
                 raise RuntimeError(f"Unexpected worker exit code: {exit_code}")
             snapshot = await self.list_jobs(client)
-            interrupted = [
-                j for j in records if snapshot[j]["status"] == "PROCESSING"
-            ]
+            interrupted = [j for j in records if snapshot[j]["status"] == "PROCESSING"]
             if not any(
                 j in candidates and snapshot[j]["retry_count"] >= attempt
                 for j in interrupted

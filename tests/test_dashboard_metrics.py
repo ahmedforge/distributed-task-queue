@@ -26,7 +26,10 @@ async def test_queue_metrics_count_ready_active_and_delayed_jobs(client, monkeyp
         assert response.status_code == 200
         data = response.json()
         assert data["queue_counts"] == {
-            "queued": 1, "active": 1, "scheduled": 1, "workers": 0
+            "queued": 1,
+            "active": 1,
+            "scheduled": 1,
+            "workers": 0,
         }
         assert data["queue_depth"] == 2
         assert data["queue_error"] is None
