@@ -32,6 +32,20 @@ Recorded October 15, 2026 (Asia/Karachi). This is one finite synthetic workload,
 - Redis, PostgreSQL, and the shared file volume survived the worker kill. This does not test Redis data loss, expired queue records, multi-host storage, arbitrary repeated failures, or exactly-once execution.
 - Every returned ZIP was checked for archive integrity, expected page count, and PNG signatures. Visual/pixel-perfect rendering was not scored.
 
+## Two worker crashes
+
+With Docker running, use a separate report to preserve the recorded single-crash run.
+
+```sh
+python scripts/benchmark.py --crash-count 2 --output repeated-crash.json
+```
+
+The second kill waits for a previously interrupted job to resume processing with a
+recorded retry. Compare the two lists in `crash.interrupted_by_round`. Jobs in
+both lists must record at least two retries. Recovery time starts at the last
+kill. A timeout before the second attempt leaves the experiment inconclusive.
+The default remains one kill.
+
 ## Reproduce
 
 From the repository root, with Docker available and the project's Python environment installed:

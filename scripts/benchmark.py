@@ -418,43 +418,62 @@ asyncio.run(main())"""
             configure,
             json.dumps(list(records)),
         )
-        await command("docker", "start", self.worker)
-        async with asyncio.timeout(30):
-            while True:
-                jobs = await self.list_jobs(client)
-                if any(jobs[job_id]["status"] == "PROCESSING" for job_id in records):
-                    break
-                await asyncio.sleep(0.02)
-        killed_at = time.perf_counter()
-        await command("docker", "kill", "--signal", "KILL", self.worker)
-        exit_code = int(
-            await command(
-                "docker", "inspect", "--format", "{{.State.ExitCode}}", self.worker
+        rounds = []
+        for attempt in range(self.args.crash_count):
+            await command("docker", "start", self.worker)
+            # A dead worker can leave PROCESSING visible until the queue sweep.
+            # Wait for a previously interrupted job to enter a new attempt.
+            candidates = rounds[-1] if rounds else records
+            async with asyncio.timeout(150 if attempt else 30):
+                while True:
+                    jobs = await self.list_jobs(client)
+                    if any(
+                        jobs[j]["status"] == "PROCESSING"
+                        and jobs[j]["retry_count"] >= attempt
+                        for j in candidates
+                    ):
+                        break
+                    await asyncio.sleep(0.1 if attempt else 0.02)
+            killed_at = time.perf_counter()
+            await command("docker", "kill", "--signal", "KILL", self.worker)
+            exit_code = int(
+                await command(
+                    "docker", "inspect", "--format", "{{.State.ExitCode}}", self.worker
+                )
             )
-        )
-        assert exit_code == 137
-        snapshot = await self.list_jobs(client)
-        interrupted = [
-            job_id for job_id in records if snapshot[job_id]["status"] == "PROCESSING"
-        ]
-        assert (
-            interrupted
-        ), "Jobs finished before the worker was killed; crash check is inconclusive"
-        print(
-            f"SIGKILL confirmed (exit 137); {len(interrupted)} jobs interrupted. Restarting worker and waiting for normal SAQ sweep/retry...",
-            flush=True,
-        )
+            if exit_code != 137:
+                raise RuntimeError(f"Unexpected worker exit code: {exit_code}")
+            snapshot = await self.list_jobs(client)
+            interrupted = [
+                j for j in records if snapshot[j]["status"] == "PROCESSING"
+            ]
+            if not any(
+                j in candidates and snapshot[j]["retry_count"] >= attempt
+                for j in interrupted
+            ):
+                raise RuntimeError("No matching active job at kill time; inconclusive")
+            rounds.append(interrupted)
+            print(f"SIGKILL {attempt + 1} interrupted jobs {interrupted}", flush=True)
+
         await command("docker", "start", self.worker)
         await self.complete(client, records, [])
         recovery_seconds = time.perf_counter() - killed_at
         await self.verify_archives(client, records, 10)
+        interrupted = sorted(set().union(*rounds))
         verify_interrupted_retries(records, interrupted)
+        if len(rounds) == 2:
+            missing = [
+                j for j in rounds[1] if j in rounds[0] and records[j]["retry_count"] < 2
+            ]
+            if missing:
+                raise AssertionError(f"Missing second retry for jobs: {missing}")
         result = {
             "accepted_jobs": 4,
             "pages_per_pdf": 10,
             "signal": "SIGKILL",
             "worker_exit_code": exit_code,
             "interrupted_job_ids": interrupted,
+            "interrupted_by_round": rounds,
             "completed_jobs": len(records),
             "failed_jobs": 0,
             "unaccounted_jobs": 0,
@@ -521,6 +540,7 @@ asyncio.run(main())"""
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--crash-count", type=int, choices=(1, 2), default=1)
     parser.add_argument("--jobs", type=int, default=40)
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--image", default="dtq-benchmark:local")
