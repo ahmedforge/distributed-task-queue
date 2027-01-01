@@ -80,6 +80,15 @@ async def process_pdf_render(ctx: Dict[str, Any], **kwargs: Any):
             return  # Ignore a delivery belonging to a previous requeue generation.
         if job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
             return
+        queued_attempt = ctx.get("job")
+        # Under the row lock, retry_count counts prior attempts. PROCESSING
+        # also claims the current one. A later SAQ attempt can still recover
+        # a dead worker before the reconciler has changed the row to PENDING.
+        claimed = job.retry_count + int(job.status == JobStatus.PROCESSING)
+        if queued_attempt is not None and queued_attempt.attempts <= claimed:
+            return
+        if queued_attempt is None and job.status == JobStatus.PROCESSING:
+            return
         # A worker receipt resolves a lost enqueue acknowledgement, even if
         # the dispatcher died before clearing its database delivery marker.
         job.dispatch_pending = False
@@ -87,7 +96,6 @@ async def process_pdf_render(ctx: Dict[str, Any], **kwargs: Any):
             job.result_reserved_bytes, job.result_limit_bytes
         )
 
-        queued_attempt = ctx.get("job")
         if queued_attempt:
             # Earlier attempts may have died before incrementing PostgreSQL.
             job.retry_count = max(job.retry_count, queued_attempt.attempts - 1)
