@@ -133,6 +133,40 @@ async def test_missing_or_stale_queue_record_does_not_fail_current_job():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status,retries,attempt",
+    [
+        (JobStatus.PROCESSING, 0, 1),
+        (JobStatus.PROCESSING, 1, 2),
+        (JobStatus.PROCESSING, 1, 1),
+        (JobStatus.PROCESSING, 0, None),
+        (JobStatus.PENDING, 1, 1),
+    ],
+)
+async def test_duplicate_attempt_skips_render(monkeypatch, status, retries, attempt):
+    from unittest.mock import AsyncMock
+
+    render = AsyncMock(return_value=1)
+    monkeypatch.setattr("app.tasks.render_pdf", render)
+    async with async_session_maker() as session:
+        job = Job(
+            filename="test.pdf", status=status, retry_count=retries, input_bytes=1
+        )
+        session.add(job)
+        await session.commit()
+        job_id = job.id
+    ctx = {}
+    if attempt is not None:
+        ctx["job"] = QueueJob(function="process_pdf_render", attempts=attempt)
+    await process_pdf_render(ctx, payload={"id": job_id})
+    render.assert_not_awaited()
+    async with async_session_maker() as session:
+        unchanged = await session.get(Job, job_id)
+        assert unchanged.status == status
+        assert unchanged.retry_count == retries
+
+
+@pytest.mark.asyncio
 async def test_success_after_dead_attempt_preserves_attempt_count(store_pdf):
     async with async_session_maker() as session:
         job = Job(filename="test.pdf", status=JobStatus.PROCESSING)

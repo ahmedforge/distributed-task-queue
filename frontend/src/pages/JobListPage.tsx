@@ -19,7 +19,12 @@ export const JobListPage: React.FC<{ failedOnly?: boolean }> = ({ failedOnly = f
   const requestedStatus = params.get('status') as JobStatus | null;
   const status = failedOnly ? 'FAILED' : requestedStatus && statuses.includes(requestedStatus) ? requestedStatus : undefined;
   const queryClient = useQueryClient();
-  const { data: stats, error: statsError, isLoading: statsLoading } = useJobStats();
+  const counts = useJobStats();
+  const { data: stats, isLoading: statsLoading, dataUpdatedAt } = counts;
+  const warning = counts.isPaused ? 'Job count updates paused.'
+    : counts.isError ? (stats ? 'Refresh failed. Showing previous counts.' : 'Unable to load job counts.')
+    : stats && counts.isStale ? 'Job counts may be outdated.'
+    : null;
   const { data, isLoading, error } = useQuery({
     queryKey: ['jobs', page, status],
     queryFn: () => apiClient.listJobs(page, status),
@@ -61,7 +66,20 @@ export const JobListPage: React.FC<{ failedOnly?: boolean }> = ({ failedOnly = f
         ['Failed', stats?.dlq_count],
       ].map(([label, value]) => <div key={label} className="stat"><p className="stat-label">{label}</p><p className="stat-value">{value ?? '—'}</p></div>)}
     </div>
-    {statsError && <p role="alert" className="notice">Unable to load job counts.</p>}
+    <div className="flex flex-wrap items-center justify-between gap-2 my-3 text-xs text-muted">
+      <span>{dataUpdatedAt ? `Counts updated at ${new Date(dataUpdatedAt).toLocaleTimeString()}` : 'No counts received yet'}</span>
+      {stats?.queue_scope === 'operator' && !warning &&
+        <span>Workers reporting: {stats.queue_counts?.workers ?? '—'}</span>}
+      <button type="button" className="text-link disabled:opacity-50"
+        disabled={counts.isFetching || counts.isPaused} onClick={() => void counts.refetch()}>
+        Refresh counts
+      </button>
+    </div>
+    {warning && <p role="status" className="notice">{warning}</p>}
+    {!warning && stats?.queue_scope === 'operator' && stats.queue_counts?.workers === 0 &&
+      <p role="status" className="notice">No recent worker heartbeats. Check that a worker is running.</p>}
+    {stats?.queue_scope === 'operator' && stats.queue_error &&
+      <p role="status" className="notice">Live queue metrics are unavailable.</p>}
     <AccountUsage />
     <div className="job-toolbar">
       <span className="text-xs text-muted">{data ? `${data.total} ${data.total === 1 ? 'job' : 'jobs'}` : 'Loading…'} · newest first</span>
@@ -93,6 +111,6 @@ export const JobListPage: React.FC<{ failedOnly?: boolean }> = ({ failedOnly = f
         </table></div>}
       <div className="table-footer"><span>Page {page} of {totalPages}</span><div className="flex gap-2"><button disabled={page <= 1} className="button" onClick={() => changePage(page - 1)}>Previous</button><button disabled={page >= totalPages} className="button" onClick={() => changePage(page + 1)}>Next</button></div></div>
     </>}
-    {!failedOnly && <details className="activity-section" onToggle={event => setActivityOpen(event.currentTarget.open)}><summary>Activity · last 15 minutes</summary>{activityOpen && <Suspense fallback={<PageState kind="loading" title="Loading activity" />}><DashboardCharts stats={stats} loading={statsLoading} error={statsError} /></Suspense>}</details>}
+    {!failedOnly && <details className="activity-section" onToggle={event => setActivityOpen(event.currentTarget.open)}><summary>Activity · last 15 minutes</summary>{activityOpen && <Suspense fallback={<PageState kind="loading" title="Loading activity" />}><DashboardCharts stats={stats} loading={statsLoading} error={counts.error} /></Suspense>}</details>}
   </div>;
 };

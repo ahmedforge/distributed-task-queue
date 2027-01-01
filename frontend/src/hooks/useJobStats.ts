@@ -7,6 +7,7 @@ export function useJobStats() {
   const client = useQueryClient();
   return useQuery({
     queryKey: ['jobStats'], refetchInterval: 3000,
+    staleTime: 10_000,
     queryFn: async () => {
       const stats = await apiClient.getJobStats();
       if (stats.queue_scope === 'operator') client.setQueryData<QueueSample[]>(['queueHistory'], (history = []) => [
