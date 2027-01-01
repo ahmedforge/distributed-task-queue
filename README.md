@@ -6,6 +6,10 @@ Upload a PDF, watch its pages render in background workers, and download the res
 
 [Demo walkthrough](docs/demo/walkthrough.mp4) · [Screenshots](docs/demo/README.md) · [Architecture and operations](docs/operations.md) · [CI](https://github.com/ahmedforge/distributed-task-queue/actions)
 
+[Watch the worker crash replay (13s, MP4)](docs/demo/recovery.mp4) · [Benchmark and reproduction steps](docs/benchmarks/README.md)
+
+In the October 2026 Docker test, a SIGKILL interrupted four PDF jobs. All four retried and produced verified ZIPs within 88.17 seconds of the kill. The replay summarizes that run with a 30-second task timeout (default 1,800 seconds).
+
 ![DistribuQueue dashboard with active jobs](docs/demo/01-dashboard-active-viewport.png)
 
 ## Try it locally
