@@ -68,12 +68,16 @@ export const JobListPage: React.FC<{ failedOnly?: boolean }> = ({ failedOnly = f
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2 my-3 text-xs text-muted">
       <span>{dataUpdatedAt ? `Counts updated at ${new Date(dataUpdatedAt).toLocaleTimeString()}` : 'No counts received yet'}</span>
+      {stats?.queue_scope === 'operator' && !warning &&
+        <span>Workers reporting: {stats.queue_counts?.workers ?? '—'}</span>}
       <button type="button" className="text-link disabled:opacity-50"
         disabled={counts.isFetching || counts.isPaused} onClick={() => void counts.refetch()}>
         Refresh counts
       </button>
     </div>
     {warning && <p role="status" className="notice">{warning}</p>}
+    {!warning && stats?.queue_scope === 'operator' && stats.queue_counts?.workers === 0 &&
+      <p role="status" className="notice">No recent worker heartbeats. Check that a worker is running.</p>}
     {stats?.queue_scope === 'operator' && stats.queue_error &&
       <p role="status" className="notice">Live queue metrics are unavailable.</p>}
     <AccountUsage />

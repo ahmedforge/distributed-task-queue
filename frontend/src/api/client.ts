@@ -37,7 +37,7 @@ export interface JobStatsResponse {
   dlq_count: number;
   queue_name: string;
   sampled_at: string;
-  queue_counts: { queued: number; active: number; scheduled: number } | null;
+  queue_counts: { queued: number; active: number; scheduled: number; workers?: number } | null;
   queue_depth: number | null;
   queue_error: string | null;
   completed_per_minute: { minute: string; completed: number }[];
