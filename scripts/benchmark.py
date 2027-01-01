@@ -19,6 +19,12 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def verify_interrupted_retries(records, interrupted):
+    missing = [job_id for job_id in interrupted if records[job_id]["retry_count"] < 1]
+    if missing:
+        raise AssertionError(f"Interrupted jobs without a recorded retry: {missing}")
+
+
 async def command(*args, check=True):
     process = await asyncio.create_subprocess_exec(
         *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
@@ -442,7 +448,7 @@ asyncio.run(main())"""
         await self.complete(client, records, [])
         recovery_seconds = time.perf_counter() - killed_at
         await self.verify_archives(client, records, 10)
-        assert any(records[job_id]["retry_count"] >= 1 for job_id in interrupted)
+        verify_interrupted_retries(records, interrupted)
         result = {
             "accepted_jobs": 4,
             "pages_per_pdf": 10,
